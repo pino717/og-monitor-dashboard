@@ -213,6 +213,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei
 <div class="filter-item"><label>结束日期</label><input type="date" id="filterDateEnd" lang="zh-CN"></div>
 <div class="filter-item"><label>发件大区</label><select id="filterOriginRegion"><option value="">全部</option></select></div>
 <div class="filter-item"><label>目的大区</label><select id="filterDestRegion"><option value="">全部</option></select></div>
+<div class="filter-item"><label>ZONE</label><select id="filterZone"><option value="">全部</option></select></div>
 <div class="filter-item"><label>目的站点</label><select id="filterDestStation"><option value="">全部</option></select></div>
 <div class="filter-item"><label>关联大区</label><select id="filterRelatedRegion"><option value="">全部</option></select></div>
 <div class="filter-item"><label>始发HUB</label><select id="filterOriginHub"><option value="">全部</option></select></div>
@@ -274,6 +275,9 @@ body{font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei
 <div class="charts-row">
 <div class="chart-card"><h3>各周期 单票收入 · 单票派送成本 · 单票A毛利（$）</h3><canvas id="chartRevTrend"></canvas></div>
 <div class="chart-card"><h3>各周期 A毛利率（%）</h3><canvas id="chartGmTrend"></canvas></div>
+</div>
+<div class="charts-row">
+<div class="chart-card chart-card-full"><h3>各周期 派费占比收入（%）</h3><div class="hm-subtitle">派费占比收入 = 派送成本 ÷ 收入 × 100（派送成本合计(记账成本·未税) ÷ 收入金额(管报)合计；仅收入覆盖率 ≥ 95% 的周期展示）。</div><canvas id="chartFeeRatio"></canvas><div class="hm-subtitle" style="margin-top:10px">下拆：重量段 × 周期 派费占比收入（%）= 该重量段该周期 派送成本合计 ÷ 收入合计 × 100；颜色越深占比越高，单元格右上角=环比（相对变化），仅展示收入覆盖率 ≥ 95% 的周期。</div><div id="feeRatioSeg"></div></div>
 </div>
 <div class="charts-row">
 <div class="chart-card"><h3>各周期 发件大区 票均收入（$）</h3><canvas id="chartRevByOrigin"></canvas></div>
@@ -360,7 +364,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei
   <div class="charts-row">
     <div class="chart-card chart-card-full">
       <h3>ZONE × 目的大区 × 目的站点 × 始发HUB · A-D 时效（P95，逐级展开，横轴=周期）</h3>
-      <div class="hm-subtitle">维度：行=ZONE（点击逐级展开 <b>目的大区 → 目的站点 → 始发HUB</b>）<b>×</b> 横轴时间周期；单元格 = 该「ZONE / 目的大区 / 目的站点 / 始发HUB × 周期」组合的 A-D 时长 <b>P95（95分位达成值，h）</b>，颜色越深越慢。各层级仅显示单量 TOP（目的大区 TOP <span id="adp95TopN"></span>、目的站点 TOP <span id="adp95TopDest"></span>、始发HUB TOP <span id="adp95TopHub"></span>），父级行聚合其下全部数据。仅统计有效样本 ≥ <span id="adp95MinN"></span> 单的组合；始发HUB 同时受全局筛选框影响。</div>
+      <div class="hm-subtitle">维度：行=ZONE（点击逐级展开 <b>目的大区 → 目的站点 → 始发HUB</b>）<b>×</b> 横轴时间周期；单元格 = 该「ZONE / 目的大区 / 目的站点 / 始发HUB × 周期」组合的 A-D 时长 <b>P95（95分位达成值，h）</b>，颜色越深越慢。各层级仅显示单量 TOP（目的大区 TOP <span id="adp95TopN"></span>、目的站点 TOP <span id="adp95TopDest"></span>、始发HUB TOP <span id="adp95TopHub"></span>），父级行聚合其下全部数据。仅统计有效样本 ≥ <span id="adp95MinN"></span> 单的组合；始发HUB 同时受全局筛选框影响。底部合计含 <b>全部</b> / <b>本地揽派</b>（是否跨区注入=否） / <b>跨区注入</b>（是否跨区注入=是）。</div>
       <div id="hmAdp95Period"></div>
     </div>
   </div>
@@ -644,11 +648,12 @@ function customerRank90(d){
   });
   return rank;
 }
-function popFilters(d){const m={filterOriginRegion:'发件大区',filterDestRegion:'目的大区',filterDestStation:'目的站点',filterCustomer:'客户简称',filterWeight:'重量段',filterOversize:'超尺寸',filterOriginHub:'_hubO',filterDestHub:'_hubD'};
+function popFilters(d){const m={filterOriginRegion:'发件大区',filterDestRegion:'目的大区',filterZone:'GF_ZONE_FEDEX',filterDestStation:'目的站点',filterCustomer:'客户简称',filterWeight:'重量段',filterOversize:'超尺寸',filterOriginHub:'_hubO',filterDestHub:'_hubD'};
   const rk=customerRank90(d);   // 仅客户简称按 T-90 日发单量降序，其余筛选项保持原有序（大区按 REGION_ORDER、其他按字典序）
   Object.entries(m).forEach(([id,col])=>{const el=document.getElementById(id),s=new Set();d.forEach(r=>{const v=(r[col]||'').toString().trim();if(v)s.add(v)});const isRegion=(id==='filterOriginRegion'||id==='filterDestRegion');
     let cmp=void 0;
     if(isRegion)cmp=regionSort;
+    else if(id==='filterZone')cmp=zoneSort;
     else if(id==='filterCustomer')cmp=function(a,b){return((rk[b]||0)-(rk[a]||0))||a.localeCompare(b)};
     el.innerHTML='<option value="">全部</option>'+[...s].sort(cmp).map(v=>'<option value="'+v.replace(/"/g,'&quot;')+'">'+v+'</option>').join('')});
   // 关联大区：发件大区 ∪ 目的大区 的并集作为可选项（命中任一即通过）
@@ -665,6 +670,7 @@ function applyFilters(){
     if(fdEnd&&r._dateStr>fdEnd)return false;
     if(!passMulti('filterOriginRegion',r['发件大区']))return false;
     if(!passMulti('filterDestRegion',r['目的大区']))return false;
+    if(!passMulti('filterZone',r['GF_ZONE_FEDEX']))return false;
     if(!passMulti('filterDestStation',r['目的站点']))return false;
     if(!passMulti('filterCustomer',r['客户简称']))return false;
     if(!passMulti('filterCrossRegion',r['是否跨区注入']))return false;
@@ -717,7 +723,7 @@ function calc(d,wantQ){
   return{ao:nd?oc/nd:0,aw:nw?tw/nw:0,av:nv?tv/nv:0,az:nz?tz/nz:0,ad:p95!=null?p95:(dc?td/dc:0),adc:p95c!=null?p95c:(dcc?tdc/dcc:0),adl:p95l!=null?p95l:(dcl?tdl/dcl:0),
     ac:cds.size?cs.size/cds.size:0,al:lds.size?ls.size/lds.size:0,
     cn:cs.size,ln:ls.size,
-    pr:oRev?tri/oRev:0,pc:oCost?trc/oCost:0,pg:nB?(triB-trcB)/nB:0,gm:triB?(triB-trcB)/triB*100:0,adn:dc,
+    pr:oRev?tri/oRev:0,pc:oCost?trc/oCost:0,pg:nB?(triB-trcB)/nB:0,gm:triB?(triB-trcB)/triB*100:0,fr:tri?trc/tri*100:0,adn:dc,
     cov:oc?oRev/oc*100:0,
     ov:{OS:nOS,AHSW:nAHSW,AHSH:nAHSH,plain:nPlain,total:nOv},
     p50:p50,p90:p90,p95:p95,missD:d.length?((d.length-dc)/d.length*100):0}
@@ -729,6 +735,7 @@ function fmtC(cur,prv,prec){if(prv==null||prv===0)return{t:'--',c:'flat',rate:'-
 function nonDatePass(r){
   if(!passMulti('filterOriginRegion',r['发件大区']))return false;
   if(!passMulti('filterDestRegion',r['目的大区']))return false;
+  if(!passMulti('filterZone',r['GF_ZONE_FEDEX']))return false;
   if(!passMulti('filterDestStation',r['目的站点']))return false;
   if(!passMulti('filterCustomer',r['客户简称']))return false;
   if(!passMulti('filterCrossRegion',r['是否跨区注入']))return false;
@@ -1180,7 +1187,7 @@ function drawHM(containerId,wowId,m,opt){
 function drawLineMatrix(canvasId,wowId,m,unit,full){
   const wow=document.getElementById(wowId);
   const series=m.cats.map(function(cat,i){
-    return {label:cat,color:REGION_COLORS[i%REGION_COLORS.length],lastIdx:full?null:m.cols.length-1,
+    return {label:cat,color:REGION_COLORS[i%REGION_COLORS.length],suffix:(unit==='%'?'%':undefined),lastIdx:full?null:m.cols.length-1,
       data:m.cell[i].map(function(v){return v==null?null:Math.round(v*100)/100;})};
   });
   chartMulti(canvasId,m.cols,series,true,false,full?9:10,m.covLow);
@@ -1392,7 +1399,7 @@ function renderMeeting(){
   drawHM('hmVol','hmVolWow',A.hmVol,{count:false,corner:'发件大区＼周期',fmt:function(v){return v.toFixed(4);},wow:'平均体积(m³)'});
   // 模块三：流向（按发件大区）
   drawHM('hmZone','hmZoneWow',A.hmZone,{count:false,corner:'发件大区＼周期',fmt:function(v){return v.toFixed(2);},wow:'平均ZONE'});
-  drawHM('hmCross','hmCrossWow',A.hmCross,{count:false,corner:'发件大区＼周期',fmt:function(v){return v.toFixed(1);},wow:'跨区比例(%)'});
+  drawHM('hmCross','hmCrossWow',A.hmCross,{count:false,corner:'发件大区＼周期',fmt:function(v){return v.toFixed(1)+'%';},wow:'跨区比例(%)'});
 }
 /* 经营分析 TAB：收入/成本相关图表（单票收入、单票派送成本、单票A毛利、A毛利率、成本占比收入、客户单均/收入占比、客户×重量段票均收入） */
 function renderBusiness(){
@@ -1410,7 +1417,7 @@ function renderBusiness(){
   drawLineMatrix('chartCostRatio','hmCostRatioWow',A.hmCostRatioD,'%',true);
   // ④ 客户单均收入 / 收入占比（前10）
   drawHM('hmCustRev','hmCustRevWow',A.hmCustRev,{count:false,corner:'客户＼周期',fmt:function(v){return v.toFixed(2);},wow:'单均收入($)'});
-  drawHM('hmCustShare','hmCustShareWow',A.hmCustShare,{count:false,corner:'客户＼周期',fmt:function(v){return v.toFixed(1);},wow:'收入占比(%)'});
+  drawHM('hmCustShare','hmCustShareWow',A.hmCustShare,{count:false,corner:'客户＼周期',fmt:function(v){return v.toFixed(1)+'%';},wow:'收入占比(%)'});
   // ⑤ 发单量前十客户 × 重量段 票均收入热力图
   drawCustWeightHeatmap(filteredData,10);
 }
@@ -1423,6 +1430,52 @@ function switchTab(name){
 }
 function refreshAll(){updCh();upd();if(document.getElementById('panel-meeting').style.display!=='none')renderMeeting();if(document.getElementById('panel-business').style.display!=='none')renderBusiness()}
 
+/* ===== 派费占比收入：重量段 × 周期 下拆表 =====
+   口径与上方 chartFeeRatio 一致：该重量段该周期 派送成本合计 ÷ 收入合计 × 100（记账成本·未税 / 管报收入）；
+   收入/成本按运单去重（与 calc 一致，仅首次出现的运单计入）；PERIOD_COV < 95% 的周期置空不可横比。 */
+function drawFeeRatioSeg(pl, plL){
+  const cont=document.getElementById('feeRatioSeg'); if(!cont)return;
+  if(!hasRevenue||!pl.length){cont.innerHTML='';return}
+  const pidx={}; pl.forEach(function(p,i){pidx[p]=i});
+  const agg={}, segSet=new Set(), seen=pl.map(function(){return new Set()});
+  filteredData.forEach(function(r){
+    const seg=(r['重量段']||'').toString().trim()||'未知';
+    segSet.add(seg);
+    const i=pidx[periodOf(r)]; if(i===undefined)return;
+    const oid=r._oid; if(!oid)return;
+    if(seen[i].has(oid))return; seen[i].add(oid);
+    const rv=parseFloat(r[COL_REV]), ct=parseFloat(r[COL_COST]);
+    if(isNaN(rv)&&isNaN(ct))return;
+    const k=seg+'|'+i, e=agg[k]||(agg[k]={tri:0,trc:0});
+    if(!isNaN(rv))e.tri+=rv;
+    if(!isNaN(ct))e.trc+=ct;
+  });
+  const cats=[...segSet].sort(weightSegSort);
+  if(!cats.length){cont.innerHTML='<div class="hm-nodata">暂无数据</div>';return}
+  const good=pl.map(function(p){return PERIOD_COV[p]>=95});
+  const ratio=function(tri,trc){return tri>0?Math.round(trc/tri*1000)/10:null};
+  const cell=cats.map(function(c){return pl.map(function(p,j){
+    if(!good[j])return null;
+    const e=agg[c+'|'+j]; if(!e)return null;
+    return ratio(e.tri,e.trc);
+  })});
+  const row=cats.map(function(c){
+    let tri=0,trc=0;
+    for(let j=0;j<pl.length;j++){if(!good[j])continue;const e=agg[c+'|'+j];if(e){tri+=e.tri;trc+=e.trc}}
+    return ratio(tri,trc);
+  });
+  const col=pl.map(function(p,j){
+    if(!good[j])return null;
+    let tri=0,trc=0;
+    for(let i=0;i<cats.length;i++){const e=agg[cats[i]+'|'+j];if(e){tri+=e.tri;trc+=e.trc}}
+    return ratio(tri,trc);
+  });
+  let gtri=0,gtrc=0;
+  for(let j=0;j<pl.length;j++){if(!good[j])continue;for(let i=0;i<cats.length;i++){const e=agg[cats[i]+'|'+j];if(e){gtri+=e.tri;gtrc+=e.trc}}}
+  drawHM('feeRatioSeg','',{cats:cats,cols:plL,cell:cell,col:col,row:row,grand:ratio(gtri,gtrc)},
+    {count:false,corner:'重量段＼周期',fmt:function(v){return v.toFixed(1)+'%';},wow:'派费占比收入(%)'});
+}
+
 function updCh(){
   const pl=getPeriods(filteredData);
   const plL=pl.map(pLabel);            // X 轴标签统一带年度（26W33 / 2026-03 / 2026-09-22）
@@ -1430,22 +1483,22 @@ function updCh(){
   const pidx={};pl.forEach(function(p,i){pidx[p]=i});
   const buckets=pl.map(function(){return []});
   filteredData.forEach(function(r){const i=pidx[periodOf(r)];if(i!==undefined)buckets[i].push(r)});
-  const wm={};pl.forEach(function(p,i){wm[p]=calc(buckets[i],true);if(!(PERIOD_COV[p]>=95)){wm[p].pr=null;wm[p].pc=null;wm[p].pg=null;wm[p].gm=null;}});
+  const wm={};pl.forEach(function(p,i){wm[p]=calc(buckets[i],true);if(!(PERIOD_COV[p]>=95)){wm[p].pr=null;wm[p].pc=null;wm[p].pg=null;wm[p].gm=null;wm[p].fr=null;}});
   chart('chartOrderTrend',plL,pl.map(p=>wm[p]?.ao||0),'日均单量','#e67e22');
-  // 各周期 A-D 时长趋势：拆分为 总计 / 跨区注入 / 本区揽派 三条折线
+  // 各周期 A-D 时长趋势：拆分为 总计 / 跨区注入 / 本区揽派 三条折线（每个数据点都标数值）
   chartMulti('chartDeliveryTrend',plL,[
-    {label:'总计',data:pl.map(p=>wm[p]?wm[p].ad:0),color:'#333333',lastIdx:plL.length-1},
-    {label:'跨区注入',data:pl.map(p=>wm[p]?wm[p].adc:0),color:'#e67e22',lastIdx:plL.length-1},
-    {label:'本区揽派',data:pl.map(p=>wm[p]?wm[p].adl:0),color:'#1f6feb',lastIdx:plL.length-1}
-  ],true);
+    {label:'总计',data:pl.map(p=>wm[p]?wm[p].ad:0),color:'#333333'},
+    {label:'跨区注入',data:pl.map(p=>wm[p]?wm[p].adc:0),color:'#e67e22'},
+    {label:'本区揽派',data:pl.map(p=>wm[p]?wm[p].adl:0),color:'#1f6feb'}
+  ],true,undefined,plL.length>12?9:10);
   chart('chartWeightTrend',plL,pl.map(p=>wm[p]?.aw||0),'平均重量(lb)','#e67e22');
   chart('chartVolumeTrend',plL,pl.map(p=>wm[p]?.av||0),'平均体积(m³)','#e67e22');
   // 超尺寸结构占比趋势（OS / AHS-W / AHS-H / 普货），按当周期票数口径占比(%)
   chartMulti('chartOversizeTrend',plL,[
-    {label:'OS',data:pl.map(p=>ovShare(wm[p],'OS')),color:'#e74c3c'},
-    {label:'AHS-W',data:pl.map(p=>ovShare(wm[p],'AHS-W')),color:'#e67e22'},
-    {label:'AHS-H',data:pl.map(p=>ovShare(wm[p],'AHS-H')),color:'#16a085'},
-    {label:'普货',data:pl.map(p=>ovShare(wm[p],'普货')),color:'#95a5a6'}
+    {label:'OS',data:pl.map(p=>ovShare(wm[p],'OS')),color:'#e74c3c',suffix:'%'},
+    {label:'AHS-W',data:pl.map(p=>ovShare(wm[p],'AHS-W')),color:'#e67e22',suffix:'%'},
+    {label:'AHS-H',data:pl.map(p=>ovShare(wm[p],'AHS-H')),color:'#16a085',suffix:'%'},
+    {label:'普货',data:pl.map(p=>ovShare(wm[p],'普货')),color:'#95a5a6',suffix:'%'}
   ],true,false);
   drawCustomer();
   if(hasRevenue){
@@ -1456,13 +1509,16 @@ function updCh(){
       {label:'单票A毛利($)',data:pl.map(p=>wm[p]?wm[p].pg:0),color:'#2e7d32'}
     ],true,undefined,undefined,covLow);
     chart('chartGmTrend',plL,pl.map(p=>wm[p]?wm[p].gm:0),'A毛利率(%)','#1f6feb');
+    chart('chartFeeRatio',plL,pl.map(p=>wm[p]?wm[p].fr:0),'派费占比收入(%)','#e67e22');
+    drawFeeRatioSeg(pl,plL);
     // 票均收入两张图：Y 轴不强制从 0 开始（各线集中在 13~20，从 0 起曲线被压平看不出差异）
     // 两张图均逐点标注数值（字号 8 减轻密集感；点数>50 时 chartMulti 自动退化为只标尾点）
     const oa=regionRevAgg('发件大区',true); const covLowO=oa.pl.map(function(p,i){return (PERIOD_COV[p]>=95)?null:i;}).filter(function(i){return i!==null;}); chartMulti('chartRevByOrigin',oa.pl.map(pLabel),oa.series,true,false,8,covLowO);
     // 目的大区：每个数据点都标注数值（字号 8 减轻密集感）
     const da=regionRevAgg('目的大区',true); const covLowD=da.pl.map(function(p,i){return (PERIOD_COV[p]>=95)?null:i;}).filter(function(i){return i!==null;}); chartMulti('chartRevByDest',da.pl.map(pLabel),da.series,true,false,8,covLowD);
   }else{
-    clearChart('chartRevTrend');clearChart('chartGmTrend');clearChart('chartRevByOrigin');clearChart('chartRevByDest');
+    clearChart('chartRevTrend');clearChart('chartGmTrend');clearChart('chartFeeRatio');clearChart('chartRevByOrigin');clearChart('chartRevByDest');
+    const fs=document.getElementById('feeRatioSeg');if(fs)fs.innerHTML='';
   }
   drawStructure();
   drawDriver();
@@ -1476,14 +1532,16 @@ function chart(id,labels,data,label,color){
   const cv=document.getElementById(id);if(!cv)return;
   const ctx=cv.getContext('2d');
   const isVolume=label.indexOf('体积')>=0;
+  const isPct=label.indexOf('%')>=0;
   const maxVal=Math.max.apply(null,[0].concat(data));
-  // 点数过多时（日维度可达 250+ 天）逐点标注会重叠成黑块：改为只标注最后一个点
+  // 点数过多时（日维度可达 250+ 天）逐点标注会重叠成黑块：改为只标注最后一个有效点
   const dense=labels.length>50;
+  let lastValid=labels.length-1;for(let i=data.length-1;i>=0;i--){if(typeof data[i]==='number'&&!isNaN(data[i])){lastValid=i;break}}
   chartInstances[id]=new Chart(ctx,{type:'line',data:{labels,datasets:[{label,data,backgroundColor:color+'20',borderColor:color,borderWidth:2,fill:false,tension:0.3,pointBackgroundColor:color,pointRadius:4,pointHoverRadius:6}]},
     options:{responsive:true,maintainAspectRatio:false,
       layout:{padding:{top:28,right:20,bottom:6,left:6}},
       plugins:{legend:{display:false},
-        datalabels:{display:function(c){return dense?(c.dataIndex===labels.length-1):true},anchor:'end',align:'end',clamp:true,color:'#333',font:{weight:'bold',size:10},formatter:function(v){return typeof v==='number'?(isVolume?v.toFixed(4):(v>=100?v.toFixed(0):v.toFixed(1))):v}}},
+        datalabels:{display:function(c){return dense?(c.dataIndex===lastValid):true},anchor:'end',align:'end',clamp:true,color:'#333',font:{weight:'bold',size:10},formatter:function(v){return typeof v==='number'?((isVolume?v.toFixed(4):(v>=100?v.toFixed(0):v.toFixed(1)))+(isPct?'%':'')):v}}},
       scales:{y:{beginAtZero:true,grid:{color:'#f0f0f0'},suggestedMax:maxVal*1.25||1},x:{grid:{display:false},ticks:{maxRotation:0,autoSkip:true,autoSkipPadding:6}}}}})
 }
 
@@ -1525,12 +1583,12 @@ function chartMulti(id,labels,series,showLabels,zeroBased,labelSize,covLow){
     ctx.fillText('覆盖率不足·不可横比',xs[0],ca.top-2);ctx.restore();
   }}]:[];
   chartInstances[id]=new Chart(ctx,{type:'line',
-    data:{labels:labels,datasets:series.map(function(s){return {label:s.label,data:s.data,lastIdx:s.lastIdx,dl:s.dl,borderColor:s.color,backgroundColor:s.color+'20',borderWidth:s.borderWidth||2,fill:false,tension:0.3,pointBackgroundColor:s.color,pointRadius:3,pointHoverRadius:5}})},
+    data:{labels:labels,datasets:series.map(function(s){return {label:s.label,data:s.data,suffix:s.suffix,lastIdx:s.lastIdx,dl:s.dl,borderColor:s.color,backgroundColor:s.color+'20',borderWidth:s.borderWidth||2,fill:false,tension:0.3,pointBackgroundColor:s.color,pointRadius:3,pointHoverRadius:5}})},
     options:{responsive:true,maintainAspectRatio:false,
       layout:{padding:{top:24,right:16,bottom:6,left:6}},
       interaction:{mode:'index',intersect:false},
       plugins:{legend:{display:true,position:'top',labels:{font:{size:11},boxWidth:14,boxHeight:12}},
-        datalabels:{display:function(ctx){if(!showLabels)return false;const ds=ctx.dataset;if(ds.dl===false)return false;if(ds.lastIdx==null)return dense?(ctx.dataIndex===labels.length-1):true;return ctx.dataIndex===ds.lastIdx;},anchor:'end',align:'end',clamp:true,color:function(ctx){return ctx.dataset.borderColor||'#333'},font:{weight:'bold',size:labelSize||10},formatter:function(v){return typeof v==='number'?v.toFixed(1):v}}},
+        datalabels:{display:function(ctx){if(!showLabels)return false;const ds=ctx.dataset;if(ds.dl===false)return false;if(ds.lastIdx!=null)return ctx.dataIndex===ds.lastIdx;if(dense){for(let i=ds.data.length-1;i>=0;i--){if(typeof ds.data[i]==='number'&&!isNaN(ds.data[i]))return ctx.dataIndex===i}return false}return true},anchor:'end',align:'end',clamp:true,color:function(ctx){return ctx.dataset.borderColor||'#333'},font:{weight:'bold',size:labelSize||10},formatter:function(v,ctx){return typeof v==='number'?v.toFixed(1)+(ctx.dataset.suffix||''):v}}},
       scales:{y:{beginAtZero:zeroBased!==false,grid:{color:'#f0f0f0'}},x:{grid:{display:false},ticks:{maxRotation:0,autoSkip:true,autoSkipPadding:6}}}},
     plugins:covPlugins
   });
@@ -1625,7 +1683,7 @@ function customerSeries(){
   series.forEach(function(s){s.lastIdx=lastIdxOf(s.data)});
   const share=pl.map(function(p,j){return totN[j]?+(sumTop(j)/totN[j]*100).toFixed(1):0});
   const perShare=top5.map(function(c,i){
-    return {label:c+'占比',color:CUST_COLORS[i%CUST_COLORS.length],
+    return {label:c+'占比',color:CUST_COLORS[i%CUST_COLORS.length],suffix:'%',
       data:pl.map(function(p,j){return totN[j]?+((cell[c+'|'+j]||0)/totN[j]*100).toFixed(1):0})};
   });
   return {pl:pl,series:series,share:share,perShare:perShare,top5:top5};
@@ -1638,7 +1696,7 @@ function drawCustomer(){
   const plL=a.pl.map(pLabel);
   chartMulti('chartCustomer',plL,a.series,true);
   // 每个数据点都标注数值（合计线加粗区分；字号 8 减轻密集感），Y 轴不强制从 0 开始
-  const ss=[{label:'TOP'+a.top5.length+' 合计',color:'#111827',borderWidth:3,data:a.share}].concat(a.perShare);
+  const ss=[{label:'TOP'+a.top5.length+' 合计',color:'#111827',borderWidth:3,suffix:'%',data:a.share}].concat(a.perShare);
   chartMulti('chartCustomerShare',plL,ss,true,false,8);
   const n=a.pl.length;
   if(we&&n){
@@ -1885,6 +1943,7 @@ function drawAdp95Period(){
   const root={children:{},agg:{}};
   function nodeAt(pathArr){let cur=root;for(let i=0;i<pathArr.length;i++){const k=pathArr[i];if(!cur.children[k])cur.children[k]={key:k,children:{},agg:{},vol:0};cur=cur.children[k];}return cur;}
   let anyLeaf=false;
+  const localAgg={},crossAgg={};   // 底部合计类型：本地揽派（跨区=否）/ 跨区注入（跨区=是）
   filteredData.forEach(function(r){
     const z=(r['GF_ZONE_FEDEX']||'').toString().trim();
     const reg=(r['目的大区']||'').toString().trim();
@@ -1897,6 +1956,9 @@ function drawAdp95Period(){
     const leaf=nodeAt([z,reg,st,hub]);
     if(!leaf.agg[per])leaf.agg[per]=[];
     leaf.agg[per].push(dd);
+    const cross=(r['是否跨区注入']||'').toString().trim();
+    if(cross==='是'){if(!crossAgg[per])crossAgg[per]=[];crossAgg[per].push(dd);}
+    else if(cross==='否'){if(!localAgg[per])localAgg[per]=[];localAgg[per].push(dd);}
     anyLeaf=true;
   });
   if(!anyLeaf){cont.innerHTML='<div class="hm-nodata">暂无有效数据（请确认数据含 GF_ZONE_FEDEX / 目的大区 / 目的站点 / 实际始发Hub中心 / 妥投耗时(h) 列）</div>';return;}
@@ -1934,6 +1996,14 @@ function drawAdp95Period(){
   collect(root,0,[]);
   pl.forEach(function(per){const v=valOf(root,per);if(v!=null)vals.push(v);});
   const grand=totalOf(root);if(grand!=null)vals.push(grand);
+  // 底部两个合计类型：本地揽派（跨区=否）/ 跨区注入（跨区=是），与「合计」同一有效样本集合
+  const localOf=function(per){return q95(localAgg[per]);};
+  const crossOf=function(per){return q95(crossAgg[per]);};
+  const allOfAgg=function(agg){let all=[];for(const per in agg)all=all.concat(agg[per]);return q95(all);};
+  const localTotal=allOfAgg(localAgg), crossTotal=allOfAgg(crossAgg);
+  pl.forEach(function(per){const lv=localOf(per);if(lv!=null)vals.push(lv);const cv=crossOf(per);if(cv!=null)vals.push(cv);});
+  if(localTotal!=null)vals.push(localTotal);
+  if(crossTotal!=null)vals.push(crossTotal);
   if(!rows.length){cont.innerHTML='<div class="hm-nodata">暂无有效数据</div>';return;}
   const vmn=vals.length?Math.min.apply(null,vals):0,vmx=vals.length?Math.max.apply(null,vals):1;
   const colorOf=function(v){if(v==null)return{bg:'#f6f6f6',dark:false};let t=vmx>vmn?(v-vmn)/(vmx-vmn):0.5;t=Math.pow(Math.max(0,Math.min(1,t)),0.8);return hmColor(t);};
@@ -1952,6 +2022,12 @@ function drawAdp95Period(){
   body+='<tr class="grand-row"><td class="row-head total">合计(P95)</td>';
   pl.forEach(function(per){body+=totalCell(valOf(root,per));});
   body+=totalCell(grand)+'</tr>';
+  body+='<tr class="grand-row"><td class="row-head total">本地揽派(P95)</td>';
+  pl.forEach(function(per){body+=totalCell(localOf(per));});
+  body+=totalCell(localTotal)+'</tr>';
+  body+='<tr class="grand-row"><td class="row-head total">跨区注入(P95)</td>';
+  pl.forEach(function(per){body+=totalCell(crossOf(per));});
+  body+=totalCell(crossTotal)+'</tr>';
   const colsN=pl.length+2;
   const heads=pl.map(function(p){return '<th>'+pLabel(p)+'</th>';}).join('');
   let html='<div class="hm-wrap" style="overflow-x:auto"><table class="hm-table rhd" style="--cols:'+colsN+'"><colgroup>';

@@ -102,8 +102,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei
 .kpi-change.flat{background:#f5f5f5;color:#757575}
 .kpi-sub{font-size:11px;color:#aaa;margin-top:4px}
 
-.charts-row{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;align-items:start}
-.chart-card{background:#fff;border-radius:10px;padding:18px 24px;box-shadow:0 1px 4px rgba(0,0,0,.08);display:flex;flex-direction:column}
+.charts-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-bottom:16px;align-items:start}
+.chart-card{background:#fff;border-radius:10px;padding:18px 24px;box-shadow:0 1px 4px rgba(0,0,0,.08);display:flex;flex-direction:column;min-width:0}
 .chart-card h3{font-size:14px;color:#444;margin-bottom:10px;font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .hm-title{flex:1 1 auto}
 .hm-wow{font-size:12px;font-weight:600;padding:2px 10px;border-radius:12px;white-space:nowrap}
@@ -119,14 +119,14 @@ body{font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei
 /* 客户单量趋势 / TOP5 占比趋势 / TOP10 客户单量（加高） */
 #chartCustomer,#chartCustomerShare,#chartCustomerTop{height:440px!important;max-height:none!important}
 /* 客户区：左=TOP5+其他趋势（宽），右=TOP10 客户单量 */
-.charts-row-cust{display:grid;grid-template-columns:1.65fr 1fr;gap:16px;margin-bottom:16px;align-items:start}
-@media(max-width:900px){.charts-row-cust{grid-template-columns:1fr}}
+.charts-row-cust{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:16px;margin-bottom:16px;align-items:start}
+@media(max-width:900px){.charts-row-cust{grid-template-columns:minmax(0,1fr)}}
 /* 跨区组合图 固定高度 */
 #chartCrossLocal{height:380px!important;max-height:none!important}
 /* 新增：司机人效 / 收入分布 / 邮编维度 图表高度统一 */
 #chartDriverQty,#chartDriverAd,#chartRevCustomer,#chartRevPerCustomer{height:420px!important;max-height:none!important}
 #heatmapContainer,#custSegHeatContainer{width:100%;min-height:120px}
-@media(max-width:900px){.kpi-grid{grid-template-columns:repeat(3,1fr)}.charts-row{grid-template-columns:1fr}}
+@media(max-width:900px){.kpi-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.charts-row{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.kpi-grid{grid-template-columns:repeat(2,1fr)}.header{flex-direction:column;align-items:flex-start;gap:8px}}
 
 /* ===== 热力图新样式（通用：发件×目的 / 货型 / ZONE 共用） ===== */
@@ -135,7 +135,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei
 .hm-legend{display:flex;align-items:center;gap:10px;margin:8px 2px 2px;font-size:10px;color:#8a6b57;font-weight:600}
 .hm-legend-bar{flex:1;max-width:220px;height:10px;border-radius:6px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.06);
   background:linear-gradient(90deg,rgb(255,245,235) 0%,rgb(253,226,200) 20%,rgb(249,198,152) 40%,rgb(244,160,84) 60%,rgb(206,100,34) 80%,rgb(136,56,14) 100%)}
-.hm-wrap{overflow-x:auto;padding:4px 0 8px;width:100%}
+.hm-wrap{overflow-x:auto;padding:4px 0 8px;width:100%;max-width:100%}
 .hm-table{border-collapse:separate;border-spacing:3px;font-size:11px;table-layout:fixed;width:100%;min-width:100%}
 .hm-table col{min-width:78px}
 .hm-table th, .hm-table td{width:calc(100% / var(--cols,6))}
@@ -520,14 +520,14 @@ function pickSignDate(r){
   return s(a)||s(b);
 }
 function derive(r){
-  for(let i=0;i<NORM_COLS.length;i++){const k=NORM_COLS[i];if(r[k]!=null)r[k]=String(r[k]).trim();}
+  for(let i=0;i<NORM_COLS.length;i++){const k=NORM_COLS[i];if(r[k]!=null){const t=String(r[k]).trim();r[k]=(k in INTERN_COLS)?internVal(t):t;}}
   // Hub 中心 → 大区 修正（覆盖原大区，用于跨区口径校正）
   const hKeysO=['实际始发Hub中心','实际始发 Hub中心','始发Hub中心'];
   const hKeysD=['实际目的Hub中心','实际目的 Hub中心','目的Hub中心'];
   const hcolO=hKeysO.find(c=>r[c]!=null&&r[c]!=='');
   const hcolD=hKeysD.find(c=>r[c]!=null&&r[c]!='');
   // 先做别名归并（CNO→ONT、NJ070→EWR），再据此校正大区；_hubO/_hubD 供 HUB 矩阵热力图直接使用
-  const hO=hubAlias(hcolO?r[hcolO]:''),hD=hubAlias(hcolD?r[hcolD]:'');
+  const hO=internVal(hubAlias(hcolO?r[hcolO]:'')),hD=internVal(hubAlias(hcolD?r[hcolD]:''));
   r._hubO=hO;r._hubD=hD;
   const ro=hubRegionOf(hO),rd=hubRegionOf(hD);
   if(ro)r['发件大区']=ro;
@@ -540,15 +540,15 @@ function derive(r){
   if(!wk){const ds=String(_dt0||'').trim();if(ds)wk=isoWeekOf(ds);}
   r._week=wk;
   const dt=_dt0;
-  r._dateStr=(dt!=null&&dt!=='')?fmtD(dt):'';
+  r._dateStr=(dt!=null&&dt!=='')?internVal(fmtD(dt)):'';
   r._dateVal=dt;
-  r._month=(r._dateStr&&r._dateStr.length>=7)?r._dateStr.slice(0,7):'';
+  r._month=(r._dateStr&&r._dateStr.length>=7)?internVal(r._dateStr.slice(0,7)):'';
   // 记录每个周次的最早日期，供展示层换算「周次 → 所属年度」使用
   if(wk&&r._dateStr){const wm0=WEEK_MIN[wk];if(wm0===undefined||r._dateStr<wm0)WEEK_MIN[wk]=r._dateStr;}
   const o=(r['发件大区']||'').toString().trim(),d=(r['目的大区']||'').toString().trim();
   r['是否跨区注入']=(o&&d)?(o===d?'否':'是'):'--';
   const s=(r['快递员领件站点']||'').toString().trim();
-  r['目的站点']=s?s.substring(0,5):'--';
+  r['目的站点']=s?internVal(s.substring(0,5)):'--';
   r._oid=(r['运单号']||'').toString().trim();
   r['超尺寸']=classifyOversize(r['长(cm)(求和)'],r['宽(cm)(求和)'],r['高(cm)(求和)'],r['重量(kg)(求和)']);
   return r
@@ -564,6 +564,35 @@ const KEEP_COLS=['周次','OG首次签入时间(年-月-日)','OG首次签入时
   '重量(lb)','体积(m³)','妥投耗时(h)','记账成本(未税)','收入金额(管报)','收入匹配',
   '长(cm)(求和)','宽(cm)(求和)','高(cm)(求和)','重量(kg)(求和)'];
 const KEEP_IDX={};KEEP_COLS.forEach(function(c,i){KEEP_IDX[c]=i});
+/* 内存优化（230 万行 × 21 列，对象/字符串是唯一大头，超 V8 老生代上限会直接崩渲染进程）：
+   1) 低基数列（周次/大区/客户/重量段/站点/Hub/日期等）字符串池化，所有行共享同一份字符串；
+   2) 纯数值列解析时直接转 Number（全脚本只通过 parseFloat 读取，行为等价），不再为每行造 9 个字符串；
+   3) 单次解析共用一张池，解析结束即释放，不造成跨次导入的内存常驻。 */
+const INTERN_COLS={'周次':1,'发件大区':1,'目的大区':1,'客户简称':1,'重量段':1,'GF_ZONE_FEDEX':1,
+  '快递员领件站点':1,'实际始发Hub中心':1,'目的Hub中心':1,'收入匹配':1,
+  'OG首次签入时间(年-月-日)':1,'OG首次签入时间-美西时间(年-月-日)':1};
+const NUM_COLS={'重量(lb)':1,'体积(m³)':1,'妥投耗时(h)':1,'记账成本(未税)':1,'收入金额(管报)':1,
+  '长(cm)(求和)':1,'宽(cm)(求和)':1,'高(cm)(求和)':1,'重量(kg)(求和)':1};
+const INTERN_KEEP={},NUM_KEEP={};
+KEEP_COLS.forEach(function(c,i){if(INTERN_COLS[c])INTERN_KEEP[i]=1;if(NUM_COLS[c])NUM_KEEP[i]=1});
+let STR_INTERN=null;
+let LAST_CSV_HAS_REV=null; // CSV 表头是否含收入/收入匹配列（行对象固定形状后不能用 in 判断）
+function internVal(s){
+  if(!STR_INTERN||s.length>64)return s;
+  const v=STR_INTERN.get(s);
+  if(v!==undefined)return v;
+  STR_INTERN.set(s,s);
+  return s;
+}
+/* 行对象固定形状：动态往 {} 上加 20+ 个属性会让 V8 退化为稀疏存储（实测 230 万行 2.2GB），
+   用构造函数一次性声明全部字段（保留列 + derive 派生列）则走 in-object 快属性（同数据约 0.5GB）。 */
+const DERIVED_COLS=['_hubO','_hubD','_week','_dateStr','_dateVal','_month','是否跨区注入','目的站点','_oid','超尺寸'];
+const ROW_CTOR=(function(){
+  const fields=KEEP_COLS.concat(DERIVED_COLS);
+  let body='';
+  for(let i=0;i<fields.length;i++)body+='this['+JSON.stringify(fields[i])+']=undefined;';
+  return new Function(body+';');
+})();
 /* 单行切分：无引号时直接 split（绝大多数行） */
 function splitCSVLine(s){
   if(s.indexOf('"')<0)return s.split(',');
@@ -582,38 +611,106 @@ function splitCSVLine(s){
   res.push(f);return res;
 }
 /* rowFn：可选的行处理器（传入 derive），在解析循环内同步完成派生与脏行剔除，
-   省去「先建全量数组、再 map+filter」的两次额外遍历 */
-function parseCSV(text,rowFn){
-  let nl=text.indexOf('\n');
-  if(nl<0)return [];
-  let headRaw=text.slice(0,nl);
+   省去「先建全量数组、再 map+filter」的两次额外遍历。
+   逐行处理器由 表头行 + rowFn + 输出数组 构造，供整段解析与流式解析共用，保证口径一致。 */
+function makeCSVLineProc(headerLine,rowFn,out){
+  let headRaw=headerLine;
   if(headRaw.charCodeAt(headRaw.length-1)===13)headRaw=headRaw.slice(0,-1);
   const head=splitCSVLine(headRaw);
   // 列映射：表头列下标 -> 保留列下标（-1 表示该列不使用）
   const map=new Array(head.length);
+  let hasRevCol=false,hasHitCol=false;
   for(let i=0;i<head.length;i++){
     const h=head[i].trim();
+    if(h===COL_REV)hasRevCol=true;
+    if(h===COL_REVHIT)hasHitCol=true;
     map[i]=(h in KEEP_IDX)?KEEP_IDX[h]:-1;
   }
-  const out=[];
-  let pos=nl+1,len=text.length;
-  while(pos<len){
-    let e=text.indexOf('\n',pos);
-    if(e<0)e=len;
-    let line=text.slice(pos,e);
-    pos=e+1;
+  LAST_CSV_HAS_REV=hasRevCol&&hasHitCol;
+  return function(line){
     if(line.charCodeAt(line.length-1)===13)line=line.slice(0,-1); // 去 \r
-    if(!line)continue;                                             // 跳过空行
+    if(!line)return;                                              // 跳过空行
     const cells=splitCSVLine(line);
-    const obj={};
+    const obj=new ROW_CTOR();
     for(let c=0;c<cells.length;c++){
       const k=map[c];
-      if(k>=0)obj[KEEP_COLS[k]]=cells[c];
+      if(k<0)continue;
+      let v=cells[c];
+      if(NUM_KEEP[k]){
+        if(v!==''){const n=Number(v);if(!isNaN(n))v=n;}
+      }else if(INTERN_KEEP[k]&&v){
+        v=internVal(v);
+      }
+      obj[KEEP_COLS[k]]=v;
     }
     if(rowFn){const r=rowFn(obj);if(r)out.push(r);}
     else out.push(obj);
+  };
+}
+function parseCSV(text,rowFn){
+  let nl=text.indexOf('\n');
+  if(nl<0)return [];
+  const out=[];
+  const prev=STR_INTERN;STR_INTERN=new Map();
+  try{
+    const proc=makeCSVLineProc(text.slice(0,nl),rowFn,out);
+    let pos=nl+1,len=text.length;
+    while(pos<len){
+      let e=text.indexOf('\n',pos);
+      if(e<0)e=len;
+      proc(text.slice(pos,e));
+      pos=e+1;
+    }
+    return out;
+  }finally{STR_INTERN=prev;}
+}
+/* 流式 CSV 解析：逐块读取 UTF-8 字节流（ReadableStream），按行切分后立即派生，
+   绝不构造整文件字符串——规避 V8 单字符串长度上限（≈536,870,888 字符），
+   合并 CSV 已超 5.4 亿字符。Chunk 边界上的多字节字符与半行由 TextDecoder({stream:true})
+   与行缓冲（buf）分别兜住；onProgress(bytesRead) 用于进度提示（节流由调用方决定）。 */
+function parseCSVStream(readable,rowFn,onProgress){
+  if(typeof TextDecoder==='undefined'||!readable||!readable.getReader){
+    return Promise.reject(new Error('当前浏览器不支持流式读取'));
   }
-  return out;
+  const reader=readable.getReader();
+  const dec=new TextDecoder('utf-8');
+  const out=[];
+  const prev=STR_INTERN;STR_INTERN=new Map();
+  let proc=null,buf='',bytes=0;
+  const feed=function(text){
+    if(!text)return;
+    const parts=text.split('\n');
+    if(buf){parts[0]=buf+parts[0];buf='';}
+    buf=parts.pop();
+    for(let i=0;i<parts.length;i++){
+      const line=parts[i];
+      if(!proc){
+        if(line)proc=makeCSVLineProc(line,rowFn,out);
+      }else proc(line);
+    }
+  };
+  const step=function(){
+    return reader.read().then(function(r){
+      if(r.done){
+        feed(dec.decode());
+        if(buf){ // 末行无换行符
+          if(proc)proc(buf);
+          else if(buf.trim())proc=makeCSVLineProc(buf,rowFn,out);
+        }
+        STR_INTERN=prev;
+        return out;
+      }
+      bytes+=r.value.byteLength;
+      feed(dec.decode(r.value,{stream:true}));
+      if(onProgress)onProgress(bytes);
+      return step();
+    });
+  };
+  return step().catch(function(err){
+    try{reader.cancel();}catch(_e){}
+    STR_INTERN=prev;
+    throw err;
+  });
 }
 function parseExcel(d,t){
   if(t==='string'){ // CSV：走自写解析器，规避 SheetJS 行数上限；derive 在解析循环内同步执行
@@ -625,7 +722,11 @@ function parseExcel(d,t){
     const ws=wb.Sheets[wb.SheetNames[0]];
     if(ws){
       const rows=XLSX.utils.sheet_to_json(ws,{defval:''});
-      if(rows.length)return rows.map(r=>derive(r)).filter(Boolean);
+      if(rows.length){
+        LAST_CSV_HAS_REV=null;
+        const prev=STR_INTERN;STR_INTERN=new Map();
+        try{return rows.map(r=>derive(r)).filter(Boolean);}finally{STR_INTERN=prev;}
+      }
     }
   }catch(e){/* 降级到下方报错提示 */}
   throw new Error('Excel 解析失败：当前 .xlsx 单表过大，浏览器无法解析。请改用同目录的「日常监控数据源_2026.csv」导入（点导入按钮，选 .csv 文件即可）。');
@@ -2569,7 +2670,7 @@ function applyRawData(arr, fileName){
   if(!arr.length)throw new Error('未解析到任何数据，请确认文件含正确表头（需含 发件大区 / 目的大区 / 运单号 / OG首次签入时间 等；周次缺失时可由日期自动推算）');
   rawData=arr;
   ALL_PERIODS=getPeriods(rawData);        // 载入后缓存当前维度的全量周期列表
-  hasRevenue=!!(COL_REV in rawData[0])&&!!(COL_REVHIT in rawData[0]);   // 需同时含收入金额与收入匹配列，否则收入类统一降级，避免两套指标静默分裂
+  hasRevenue=(LAST_CSV_HAS_REV!=null?LAST_CSV_HAS_REV:(!!(COL_REV in rawData[0])&&!!(COL_REVHIT in rawData[0])));   // CSV 按表头判定；xlsx 按首行字段判定；需同时含收入金额与收入匹配列，否则收入类统一降级，避免两套指标静默分裂
   selectedWeeks.clear();selectedMonths.clear();selectedDays.clear();
   document.getElementById('fileName').innerHTML='当前文件：<span class="highlight">'+fileName+'</span>';
   calcPartial();
@@ -2590,37 +2691,41 @@ function showLoadBanner(){
   }
 }
 /* 打开即自动加载默认数据源：通过 fetch 读取合并后的 CSV（需以本地 http 服务打开）。
-   数据规模约 2,126,147 行 / ≈485MB，无法内联为 data.js，故 file:// 双击方式不自动加载，
+   数据规模约 230 万行 / ≈550MB（UTF-8 字符数已超过 V8 单字符串上限），不能再 r.text()
+   整段读入，改为 body 流式逐块解析（parseCSVStream）；file:// 双击方式不自动加载，
    此时显示引导横幅，用户可点「导入」手动选择 CSV。 */
 function autoLoad(){
   const info=document.getElementById('dataInfo');
-  const parse=function(text,label){
-    info.textContent='正在解析默认数据源（'+((text.length/1048576)|0)+'MB），请勿关闭页面…';
-    setTimeout(function(){
-      try{
-        const t0=Date.now();
-        const arr=parseExcel(text,'string');
-        applyRawData(arr,label);
-        info.textContent=arr.length+' 条记录已加载（默认数据源，'+((Date.now()-t0)/1000).toFixed(1)+'s）';
-      }catch(err){console.error(err);info.textContent='默认数据源解析失败';showLoadBanner();}
-    },30);
+  const tryLoad=function(url,label){
+    const fetchAndParse=fetch(url,{cache:'no-store'}).then(function(r){
+      if(!r.ok){const e=new Error('HTTP '+r.status);e.canFallback=true;throw e;}
+      if(!r.body){const e=new Error('stream not supported');e.canFallback=true;throw e;}
+      info.textContent='正在读取并解析默认数据源（0MB）…';
+      return parseCSVStream(r.body,derive,function(n){
+        info.textContent='正在读取并解析默认数据源（'+((n/1048576)|0)+'MB）…';
+      });
+    },function(e){e.canFallback=true;throw e;});
+    return fetchAndParse.then(function(arr){
+      if(!arr||arr.length<10){const e=new Error('empty');e.canFallback=true;throw e;}
+      return {arr:arr,label:label};
+    });
   };
   // 优先加载含收入列的关联数据源；不存在时自动回退到纯订单数据源
-  fetch('日常监控数据源_2026_含收入.csv',{cache:'no-store'}).then(function(r){
-    if(!r.ok)throw new Error('HTTP '+r.status);
-    return r.text();
-  }).then(function(txt){
-    if(txt&&txt.length>10)parse(txt,'日常监控数据源_2026_含收入.csv（自动）');
-    else throw new Error('empty');
-  }).catch(function(){
-    return fetch('日常监控数据源_2026.csv',{cache:'no-store'}).then(function(r){
-      if(!r.ok)throw new Error('HTTP '+r.status);
-      return r.text();
-    }).then(function(txt){
-      if(txt&&txt.length>10)parse(txt,'日常监控数据源_2026.csv（自动｜无收入列）');
-      else throw new Error('empty');
-    });
-  }).catch(function(){
+  tryLoad('日常监控数据源_2026_含收入.csv','日常监控数据源_2026_含收入.csv（自动）').catch(function(err){
+    if(!err||!err.canFallback)throw err;
+    return tryLoad('日常监控数据源_2026.csv','日常监控数据源_2026.csv（自动｜无收入列）');
+  }).then(function(res){
+    const t0=Date.now();
+    info.textContent='正在计算看板，请勿关闭页面…';
+    // 先让浏览器渲染提示，再执行同步计算（大文件会卡住 UI，属正常）
+    setTimeout(function(){
+      try{
+        applyRawData(res.arr,res.label);
+        info.textContent=res.arr.length+' 条记录已加载（默认数据源，'+((Date.now()-t0)/1000).toFixed(1)+'s）';
+      }catch(err){console.error(err);info.textContent='默认数据源解析失败';showLoadBanner();}
+    },30);
+  }).catch(function(err){
+    console.error(err);
     info.textContent='未加载数据（请点击「导入」选择 CSV，或以本地服务器方式打开）';showLoadBanner();
   });
 }
@@ -2638,18 +2743,34 @@ document.addEventListener('DOMContentLoaded',function(){
     const info=document.getElementById('dataInfo');
     const isCsv=/\.csv$/i.test(file.name);
     info.textContent='正在读取「'+file.name+'」('+(file.size/1048576).toFixed(0)+'MB)…';
+    const finish=function(arr,t0){
+      info.textContent='正在计算看板，请勿关闭页面…';
+      // 先让浏览器渲染提示，再执行可能耗时数十秒的同步计算（大文件会卡住 UI，属正常）
+      setTimeout(function(){try{
+        applyRawData(arr,file.name);
+        document.getElementById('dataInfo').textContent=arr.length+' 条记录已加载（'+((Date.now()-t0)/1000).toFixed(1)+'s）';
+      }catch(err){alert('解析失败: '+err.message);console.error(err);info.textContent='未加载数据'}},30);
+    };
+    // CSV：流式读取 file.stream()，不构造整文件字符串（大 CSV 字符数超 V8 上限）
+    if(isCsv&&typeof file.stream==='function'&&typeof TextDecoder!=='undefined'){
+      const t0=Date.now();
+      let lastPct=-1;
+      parseCSVStream(file.stream(),derive,function(n){
+        const pct=file.size?Math.floor(n/file.size*100):0;
+        if(pct!==lastPct){lastPct=pct;info.textContent='正在读取并解析「'+file.name+'」（'+pct+'%，'+((n/1048576)|0)+'MB）…';}
+      }).then(function(arr){finish(arr,t0);}).catch(function(err){alert('解析失败: '+err.message);console.error(err);info.textContent='未加载数据';});
+      return;
+    }
     const reader=new FileReader();
     reader.onerror=function(){alert('文件读取失败，请重试或更换文件');info.textContent='未加载数据'};
     if(isCsv)reader.readAsText(file);else reader.readAsArrayBuffer(file);
     reader.onload=function(evt){
+      const bytes=isCsv?evt.target.result:new Uint8Array(evt.target.result);
+      const t0=Date.now();
       info.textContent='正在解析数据，请勿关闭页面…';
-      // 先让浏览器渲染提示，再执行可能耗时数十秒的同步解析（大文件会卡住 UI，属正常）
       setTimeout(function(){try{
-        const bytes=isCsv?evt.target.result:new Uint8Array(evt.target.result);
-        const t0=Date.now();
         const arr=parseExcel(bytes,isCsv?'string':'array');
-        applyRawData(arr,file.name);
-        document.getElementById('dataInfo').textContent=arr.length+' 条记录已加载（'+((Date.now()-t0)/1000).toFixed(1)+'s）';
+        finish(arr,t0);
       }catch(err){alert('解析失败: '+err.message);console.error(err);info.textContent='未加载数据'}},30);
     };
   });

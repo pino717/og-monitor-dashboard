@@ -111,6 +111,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei
 .hm-wow.down{background:#e8f5e9;color:#2e7d32}
 .hm-wow.flat{background:#f5f5f5;color:#757575}
 .chart-card canvas{width:100%!important;height:360px!important;display:block}
+.chart-box{position:relative;width:100%;height:360px}
 .chart-card-full{grid-column:1/-1}
 /* 四张趋势图（2×2）统一高度，保持网格整齐 */
 #chartOrderTrend,#chartDeliveryTrend,#chartWeightTrend,#chartVolumeTrend{height:360px!important;max-height:none!important}
@@ -277,7 +278,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei
 <div class="chart-card"><h3>各周期 A毛利率（%）</h3><canvas id="chartGmTrend"></canvas></div>
 </div>
 <div class="charts-row">
-<div class="chart-card chart-card-full"><h3>各周期 派费占比收入（%）</h3><div class="hm-subtitle">派费占比收入 = 派送成本 ÷ 收入 × 100（派送成本合计(记账成本·未税) ÷ 收入金额(管报)合计；仅收入覆盖率 ≥ 95% 的周期展示）。</div><canvas id="chartFeeRatio"></canvas><div class="hm-subtitle" style="margin-top:10px">下拆：重量段 × 周期 派费占比收入（%）= 该重量段该周期 派送成本合计 ÷ 收入合计 × 100；颜色越深占比越高，单元格右上角=环比（相对变化），仅展示收入覆盖率 ≥ 95% 的周期。</div><div id="feeRatioSeg"></div></div>
+<div class="chart-card chart-card-full"><h3>各周期 派费占比收入（%）</h3><div class="hm-subtitle">派费占比收入 = 派送成本 ÷ 收入 × 100（派送成本合计(记账成本·未税) ÷ 收入金额(管报)合计；仅收入覆盖率 ≥ 95% 的周期展示）。</div><div class="chart-box"><canvas id="chartFeeRatio"></canvas></div><div class="hm-subtitle" style="margin-top:10px">下拆：重量段 × 周期 派费占比收入（%）= 该重量段该周期 派送成本合计 ÷ 收入合计 × 100；颜色越深占比越高，单元格右上角=环比（相对变化），仅展示收入覆盖率 ≥ 95% 的周期。</div><div id="feeRatioSeg"></div></div>
 </div>
 <div class="charts-row">
 <div class="chart-card"><h3>各周期 发件大区 票均收入（$）</h3><canvas id="chartRevByOrigin"></canvas></div>
@@ -2735,6 +2736,15 @@ document.addEventListener('DOMContentLoaded',function(){
   // 提高图表 canvas 渲染像素比：普通屏(dpr=1)也至少按 2 倍像素绘制，避免放大/截图后发虚。
   // 仅影响清晰度，不改变布局尺寸（Chart.js 按 CSS 尺寸自适应，内部像素翻倍）。
   Chart.defaults.devicePixelRatio = Math.max(2, window.devicePixelRatio || 1);
+  // Chart.js 取「父容器高度」作为画布逻辑高度；卡片里还有标题/副标题/下拆表，父容器比画布高，
+  // 画布会按更大高度绘制、再被 CSS 强行压扁（文字和折线缩成一条线）。给每个未包裹的 canvas
+  // 补一层与目标 CSS 高度一致的固定高容器，保证画布逻辑高 = 显示高。
+  document.querySelectorAll('.chart-card canvas').forEach(function(cv){
+    if(cv.parentElement&&cv.parentElement.classList.contains('chart-box'))return;
+    const h=parseFloat(getComputedStyle(cv).height)||360;
+    const box=document.createElement('div');box.className='chart-box';box.style.height=h+'px';
+    cv.parentNode.insertBefore(box,cv);box.appendChild(cv);
+  });
   // 自动设置日期范围为当前周（周一~周日）
   setWeekDateRange();
   document.getElementById('importBtn').addEventListener('click',function(){document.getElementById('fileInput').click()});
